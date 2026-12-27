@@ -1,0 +1,54 @@
+* ---------------------------------------------------------------
+* Behavioral / generic models for the function-generator channel
+* These are NOT vendor models. They capture DC levels, gain,
+* bandwidth (GBW), slew rate, output swing and basic loading.
+* They do not capture vendor-specific stability, distortion,
+* or thermal behavior.
+* ---------------------------------------------------------------
+
+* Generic voltage-feedback op amp: single pole (GBW), slew limit,
+* output swing limits to each rail, optional input common-mode limit
+* pins: in+ in- V+ V- out
+.subckt OPAMP inp inn vp vn out params: gbw=200e6 sr=360e6 aol=1e5 rout=5 vhd=0.1 vld=0.1 cmh=0
+.param cc=1e-12
+.param gm={6.2832*gbw*cc}
+.param il={sr*cc}
+* optional common-mode ceiling (cmh>0 means input stops working above V+ - cmh)
+Bip ip 0 V = {cmh} > 0 ? min(V(inp), V(vp)-{cmh}) : V(inp)
+Bin in 0 V = {cmh} > 0 ? min(V(inn), V(vp)-{cmh}) : V(inn)
+Bg 0 int I = {il}*tanh({gm}*(V(ip)-V(in))/{il})
+Rint int 0 {aol/gm}
+Cint int 0 {cc}
+* anti-windup clamp on internal node (keeps recovery from saturation realistic)
+Bcl int 0 I = 1e-3*(max(V(int)-(V(vp)-V(vn))/2-0.5,0) + min(V(int)+(V(vp)-V(vn))/2+0.5,0))
+Bo o1 0 V = min(max(V(int)+(V(vp)+V(vn))/2, V(vn)+{vld}), V(vp)-{vhd})
+Ro o1 out {rout}
+.ends
+
+* LT1011 / LM311-style comparator, open-collector output
+* pins: in+ in- out(open collector) gnd(emitter)
+* output transistor turns ON (pulls low) when in- > in+
+.subckt CMP311 inp inn out gnd params: tdel=120n
+Bs s0 0 V = 0.5*(1+tanh(2000*(V(inn)-V(inp))))
+Rd s0 s1 1k
+Cd s1 0 {tdel/1000}
+Bsw out gnd I = 0.5*(1+tanh(30*(V(s1)-0.5))) * max(V(out,gnd)-0.12,0)/6
+.ends
+
+* Digital potentiometer (potentiometer mode)
+* code 0 = wiper at B, code = nsteps = wiper at A
+.subckt DPOT a b w params: rab=10k code=128 nsteps=256 rw=75 cw=20p
+Raw a x {max(rab*(nsteps-code)/nsteps,0.01)}
+Rwb x b {max(rab*code/nsteps,0.01)}
+Rwi x w {rw}
+Cwp w 0 {cw}
+.ends
+
+* Discrete parts
+.model Q2N3904 NPN(IS=6.734f XTI=3 EG=1.11 VAF=74.03 BF=416.4 NE=1.259 ISE=6.734f IKF=66.78m XTB=1.5 BR=.7371 NC=2 ISC=0 IKR=0 RC=1 CJC=3.638p MJC=.3085 VJC=.75 FC=.5 CJE=4.493p MJE=.2593 VJE=.75 TR=239.5n TF=301.2p ITF=.4 VTF=4 XTF=2 RB=10)
+* approximate 1 A medium-power complementary pair (BCX56-16 / BCX53-16 class)
+.model BCX56 NPN(IS=1e-13 BF=180 VAF=100 IKF=0.8 ISE=1e-14 NE=1.5 BR=8 RB=2 RE=0.08 RC=0.15 CJE=60p CJC=14p TF=0.8n TR=60n XTB=1.5)
+.model BCX53 PNP(IS=1e-13 BF=160 VAF=80 IKF=0.8 ISE=1e-14 NE=1.5 BR=8 RB=2 RE=0.08 RC=0.15 CJE=70p CJC=20p TF=1.0n TR=60n XTB=1.5)
+.model D1N4148 D(IS=2.52n RS=0.568 N=1.752 CJO=4p M=0.4 TT=20n BV=100)
+* relay contact: closes when coil voltage passes ~3.7 V, opens below ~0.5 V
+.model RELSW SW(VT=2.1 VH=1.6 RON=0.1 ROFF=1e10)

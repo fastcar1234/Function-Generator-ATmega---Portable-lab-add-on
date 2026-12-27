@@ -1,0 +1,5 @@
+# Things the computer makes itself. They do not belong in the repository.
+firmware/build/
+firmware/pack/
+tests/build/
+__pycache__/
