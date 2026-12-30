@@ -1,3 +1,6 @@
+# This Code was composed by CLAUDE AI Opus 5.6
+
+
 # Two-channel function generator for the portable lab
 
 Firmware for the ATmega328PB on the generator board, and a MicroPython module
